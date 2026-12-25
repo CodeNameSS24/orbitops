@@ -21,20 +21,17 @@
 <body>
   <canvas class="planet-canvas" id="globe-canvas" aria-label="Interactive 3D Earth showing global infrastructure regions and traffic routes"></canvas>
 
-  <!-- Loading Indicator -->
   <div class="loading-pill" id="loading-pill" role="status" aria-live="polite">
     <span class="pulse-dot"></span>
     <span>Initializing orbital telemetry…</span>
   </div>
 
-  <!-- WebGL Fallback Notice -->
   <div class="webgl-fallback hidden" id="webgl-fallback" role="alert">
     <strong>3D globe unavailable in this browser context.</strong>
     <span>All live telemetry remains accessible in Table View.</span>
     <button type="button" class="btn btn-primary btn-sm" id="fallback-table-btn">Open Table View</button>
   </div>
 
-  <!-- Hover Tooltip -->
   <div class="pin-tooltip hidden" id="pin-tooltip" role="tooltip">
     <div class="tip-top">
       <span class="status-dot" id="tip-dot"></span>
@@ -49,7 +46,6 @@
     <div class="tip-hint">Click to inspect</div>
   </div>
 
-  <!-- Top Command Header -->
   <header class="topbar">
     <div class="brand-cluster">
       <button type="button" class="brand" id="brand-reset" title="Reset globe view (R)">
@@ -109,6 +105,9 @@
       <button type="button" class="btn btn-ghost btn-sm" id="btn-auth" title="Sign in or switch role">
         <span id="auth-btn-label">Sign In</span>
       </button>
+      <button type="button" class="btn btn-ghost btn-sm icon-only" id="btn-guide" title="Guide & Glossary (?)">
+        <span style="font-weight:700;font-size:13px" aria-hidden="true">?</span>
+      </button>
       <button type="button" class="btn btn-ghost btn-sm icon-only" id="btn-perf" aria-pressed="false" title="Toggle WebGL performance HUD">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M4 19V5M4 19h16M8 16v-4M13 16V8M18 16v-7"/>
@@ -117,7 +116,6 @@
     </div>
   </header>
 
-  <!-- Chaos Injector Popover -->
   <section class="chaos-panel glass hidden" id="chaos-panel" aria-label="Chaos fault injector">
     <div class="panel-head">
       <h3>Chaos Injector</h3>
@@ -140,7 +138,6 @@
     <button type="button" class="btn btn-chaos full" id="chaos-submit">Trigger Incident</button>
   </section>
 
-  <!-- Left Rail: Regions / Incidents / Events -->
   <aside class="rail glass" id="left-rail" aria-label="Regions and incident feed">
     <div class="rail-tabs" role="tablist">
       <button type="button" role="tab" aria-selected="true" class="rail-tab active" data-tab="regions">
@@ -165,13 +162,11 @@
     <div class="rail-body" id="rail-body"></div>
   </aside>
 
-  <!-- Mobile Rail Re-open Button -->
   <button type="button" class="rail-reopen glass hidden" id="rail-reopen" aria-label="Open regions panel">
     <span>Regions &amp; Feed</span>
     <span class="tab-badge alert" id="badge-reopen">0</span>
   </button>
 
-  <!-- Right Drill-down Inspector Drawer -->
   <aside class="drawer glass hidden" id="inspector-drawer" aria-label="Region telemetry inspector">
     <div class="drawer-head">
       <div>
@@ -188,7 +183,6 @@
     </div>
 
     <div class="drawer-scroll">
-      <!-- Active Incident Banner -->
       <div class="incident-banner hidden" id="insp-incident">
         <div class="inc-head">
           <span class="inc-id" id="inc-id">INC-101</span>
@@ -216,7 +210,6 @@
         </div>
       </div>
 
-      <!-- Window Selector -->
       <div class="window-row">
         <span class="section-label">Telemetry Window</span>
         <div class="segmented" role="group" aria-label="Time window">
@@ -227,7 +220,6 @@
         </div>
       </div>
 
-      <!-- Live Metrics Grid -->
       <div class="metric-grid">
         <div class="metric-tile">
           <span class="m-label">p95 Latency</span>
@@ -251,7 +243,6 @@
         </div>
       </div>
 
-      <!-- SVG Sparklines -->
       <div class="charts">
         <div class="chart-card">
           <div class="chart-head">
@@ -276,13 +267,11 @@
         </div>
       </div>
 
-      <!-- Backbone Links -->
       <div class="sub-block">
         <div class="section-label">Connected Backbone Links</div>
         <div class="link-list" id="insp-links"></div>
       </div>
 
-      <!-- Structured Logs -->
       <div class="sub-block">
         <div class="section-label">Live Structured Logs</div>
         <div class="log-list" id="insp-logs"></div>
@@ -290,7 +279,6 @@
     </div>
   </aside>
 
-  <!-- Performance HUD -->
   <div class="perf-hud glass hidden" id="perf-hud" aria-label="WebGL performance metrics">
     <div class="perf-row"><span>FPS</span><b id="perf-fps">—</b></div>
     <div class="perf-row"><span>Frame</span><b id="perf-ms">—</b></div>
@@ -300,7 +288,6 @@
     <div class="perf-row"><span>Subsolar</span><b id="perf-sun">—</b></div>
   </div>
 
-  <!-- Historical Replay Scrubber -->
   <section class="replay-bar glass hidden" id="replay-bar" aria-label="Historical incident replay">
     <button type="button" class="btn btn-ghost btn-xs" id="replay-play" aria-label="Play or pause replay">Play</button>
     <button type="button" class="btn btn-ghost btn-xs" id="replay-speed">1×</button>
@@ -312,7 +299,6 @@
     <button type="button" class="btn btn-primary btn-xs" id="replay-exit">Live</button>
   </section>
 
-  <!-- Bottom Floating Controls Bar -->
   <footer class="bottom-bar glass" aria-label="Globe controls">
     <button type="button" class="ctrl-btn active" id="toggle-sun" aria-pressed="true" title="Toggle live UTC solar day/night terminator">
       <span class="ctrl-dot"></span>
@@ -335,7 +321,6 @@
     <span class="ctrl-hint hide-md">Drag · Zoom · Click hub · C fault · O ops</span>
   </footer>
 
-  <!-- Auth Modal -->
   <div class="modal-backdrop hidden" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
     <div class="modal modal-sm glass">
       <div class="panel-head">
@@ -398,7 +383,6 @@
     </div>
   </div>
 
-  <!-- Ops Console Modal (Alert Rules, Webhooks, API Keys, Audit Log) -->
   <div class="modal-backdrop hidden" id="ops-modal" role="dialog" aria-modal="true" aria-labelledby="ops-modal-title">
     <div class="modal glass">
       <div class="panel-head">
@@ -452,6 +436,114 @@
   </div>
 
   <!-- Live Toasts -->
+  <div class="modal-backdrop hidden" id="guide-modal" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+    <div class="modal glass">
+      <div class="panel-head">
+        <div>
+          <h2 id="guide-modal-title">OrbitOps Guide &amp; Glossary</h2>
+          <p class="panel-sub">Quick reference explaining every metric, indicator, visual layer, role, and tool on this site.</p>
+        </div>
+        <button type="button" class="icon-close" id="guide-close" aria-label="Close guide (Esc)">×</button>
+      </div>
+
+      <div class="guide-grid">
+        <section class="guide-section">
+          <h3>Live KPIs &amp; Metrics</h3>
+          <dl class="glossary">
+            <dt>Throughput (RPS)</dt>
+            <dd>Requests per second handled across all 12 regions (or a single region inside the drawer). Drops during outages; surges during traffic bursts.</dd>
+            <dt>p95 Latency (ms)</dt>
+            <dd>95th-percentile response time — 95% of requests finish faster than this value. Compared against each region's healthy baseline.</dd>
+            <dt>Error Rate (%)</dt>
+            <dd>Percentage of requests returning failures (5xx/timeouts). Above 1.2% triggers degraded status; ≥6% triggers critical.</dd>
+            <dt>SLA / Uptime</dt>
+            <dd>Estimated service-level availability calculated from weighted error rates.</dd>
+            <dt>CPU / Mem</dt>
+            <dd>Current compute and memory utilization reported by the region's node pool.</dd>
+            <dt>Telemetry Window</dt>
+            <dd><code>15m</code>, <code>1h</code>, <code>24h</code>, or <code>7d</code> — queries time-bucketed averages from SQLite (<code>GET /api/series/:regionId</code>) to render the sparklines.</dd>
+          </dl>
+        </section>
+
+        <section class="guide-section">
+          <h3>3D Globe &amp; Indicators</h3>
+          <dl class="glossary">
+            <dt>Region Beacons</dt>
+            <dd>Pulsing pins placed at real <code>(lat, lon)</code> coordinates. <span class="g-ok">Green</span> = Healthy, <span class="g-warn">Amber</span> = Degraded, <span class="g-crit">Red</span> = Critical (faster pulse).</dd>
+            <dt>Backbone Arcs</dt>
+            <dd>Elevated great-circle curves linking peer data centers. Moving pulses represent traffic flow; red high-speed arcs indicate failover pressure. Toggle with <strong>Arcs</strong>.</dd>
+            <dt>UTC Sun Terminator</dt>
+            <dd>Live day/night boundary calculated from current UTC time. Night areas reveal city lights. Toggle with <strong>UTC Sun</strong>.</dd>
+            <dt>Subsolar Point</dt>
+            <dd>In the Perf HUD, the exact Earth coordinate currently receiving direct overhead sunlight.</dd>
+            <dt>Adaptive DPR / Draw Calls</dt>
+            <dd>Perf HUD stats showing FPS, frame time, device pixel ratio (auto-scales down if FPS drops), GPU draw calls, and rendered triangle count.</dd>
+          </dl>
+        </section>
+
+        <section class="guide-section">
+          <h3>Stream Modes &amp; Replay</h3>
+          <dl class="glossary">
+            <dt>LIVE · SSE</dt>
+            <dd>Connected to the Node.js backend via Server-Sent Events (<code>/api/stream</code>) with persistent SQLite storage.</dd>
+            <dt>SIM · LOCAL</dt>
+            <dd>Automatic in-browser simulation fallback used if the backend server isn't running.</dd>
+            <dt>REPLAY</dt>
+            <dd>Time-travel mode scrubbing through historical SQLite snapshots (<code>1× / 4×</code>). Dots along the slider mark past incidents. Live mutations pause until you click <strong>Live</strong>.</dd>
+            <dt>Table View</dt>
+            <dd>Keyboard-accessible tabular snapshot synchronized with the globe (also serves as the fallback if WebGL is unavailable).</dd>
+          </dl>
+        </section>
+
+        <section class="guide-section">
+          <h3>Incident Workflow &amp; Roles</h3>
+          <dl class="glossary">
+            <dt>Lifecycle Stages</dt>
+            <dd><code>Investigating</code> → <code>Identified</code> → <code>Monitoring</code> → <code>Resolved</code>. <strong>Ack</strong> flags that an on-call operator has taken ownership.</dd>
+            <dt>Operator Timeline</dt>
+            <dd>Persistent incident comment thread synced live to all connected tabs via SSE.</dd>
+            <dt>Viewer</dt>
+            <dd>Read-only access to the globe, sparklines, replay, and table view.</dd>
+            <dt>Operator</dt>
+            <dd>Viewer permissions plus Ack, Resolve, stage changes, comments, alert rule viewing, webhook logs, and audit log.</dd>
+            <dt>Admin</dt>
+            <dd>Full access including <strong>Inject Fault</strong> (chaos testing), alert rule creation/deletion, and API key management.</dd>
+          </dl>
+        </section>
+
+        <section class="guide-section">
+          <h3>Ops Console &amp; API</h3>
+          <dl class="glossary">
+            <dt>Alert Rules</dt>
+            <dd>Threshold conditions (e.g. <code>latency_ms &gt; 120</code>) evaluated across consecutive samples with a cooldown period to avoid duplicate alerts.</dd>
+            <dt>HMAC Webhooks</dt>
+            <dd>Outbound incident notifications signed with SHA-256 (<code>X-OrbitOps-Signature</code>) so receivers can verify authenticity, retried with exponential backoff.</dd>
+            <dt>API Keys (ops_…)</dt>
+            <dd>Bearer keys sent in the <code>X-API-Key</code> header to push real metrics to <code>POST /api/ingest</code>. Shown once at creation; stored only as SHA-256 hashes.</dd>
+            <dt>Audit Log</dt>
+            <dd>Append-only record of logins, chaos injections, incident actions, rule changes, and API key events.</dd>
+          </dl>
+        </section>
+
+        <section class="guide-section">
+          <h3>Keyboard Shortcuts &amp; Controls</h3>
+          <dl class="shortcut-list">
+            <div><kbd>Drag</kbd><span>Orbit globe</span></div>
+            <div><kbd>Scroll</kbd><span>Zoom in / out</span></div>
+            <div><kbd>Click</kbd><span>Fly to region &amp; inspect</span></div>
+            <div><kbd>?</kbd><span>Open / close Guide</span></div>
+            <div><kbd>O</kbd><span>Open / close Ops Console</span></div>
+            <div><kbd>C</kbd><span>Open / close Chaos Injector</span></div>
+            <div><kbd>T</kbd><span>Toggle Table View</span></div>
+            <div><kbd>Space</kbd><span>Toggle Auto-Orbit</span></div>
+            <div><kbd>R</kbd><span>Reset camera view</span></div>
+            <div><kbd>Esc</kbd><span>Close active modal / drawer</span></div>
+          </dl>
+        </section>
+      </div>
+    </div>
+  </div>
+
   <div class="toasts" id="toasts" aria-live="polite" aria-atomic="true"></div>
 
   <script type="module" src="./src/ui/app.js"></script>

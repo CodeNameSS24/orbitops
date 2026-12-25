@@ -82,8 +82,11 @@ function serveStatic(reqPath, res) {
     sendJson(res, 400, { error: 'Bad path' });
     return;
   }
-  // Never expose server data/db files statically
-  if (decoded.startsWith('/data/') || decoded.includes('..') || decoded.endsWith('.sqlite')) {
+  if (decoded !== '/index.html' && decoded !== '/styles.css' && !decoded.startsWith('/src/')) {
+    sendJson(res, 403, { error: 'Forbidden' });
+    return;
+  }
+  if (decoded.includes('..')) {
     sendJson(res, 403, { error: 'Forbidden' });
     return;
   }
@@ -124,7 +127,6 @@ export function createOrbitServer(options = {}) {
   const db = new OrbitDatabase(dbPath);
   const engine = new OrbitTelemetryEngine({ seed: options.seed });
 
-  // Hydrate persisted incidents & events on boot
   const savedIncidents = db.getRecentIncidents(40);
   const savedEvents = db.getRecentEvents(40);
   if (savedIncidents.length > 0) {
@@ -254,13 +256,16 @@ export function createOrbitServer(options = {}) {
     return `${lines.join('\n')}\n`;
   }
 
+  const sessionCookieOpts = (req) => ({
+    secure: process.env.NODE_ENV === 'production' && req.headers['x-forwarded-proto'] === 'https',
+  });
+
   const server = http.createServer(async (req, res) => {
     metricsCounters.requestsTotal++;
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     const { pathname } = url;
     const ip = clientIp(req);
 
-    // Health, readiness & Prometheus metrics
     if (req.method === 'GET' && (pathname === '/api/health' || pathname === '/healthz')) {
       sendJson(res, 200, {
         status: 'ok',
@@ -291,7 +296,6 @@ export function createOrbitServer(options = {}) {
       return;
     }
 
-    // ---- Auth endpoints ----
     if (req.method === 'GET' && pathname === '/api/auth/me') {
       sendJson(res, 200, { user: getAuthUser(req) });
       return;
@@ -326,7 +330,7 @@ export function createOrbitServer(options = {}) {
           targetType: 'user',
           targetId: user.id,
         });
-        sendJson(res, 200, { user }, { 'Set-Cookie': buildSessionCookie(token, { secure: process.env.NODE_ENV === 'production' && req.headers['x-forwarded-proto'] === 'https' }) });
+        sendJson(res, 200, { user }, { 'Set-Cookie': buildSessionCookie(token, sessionCookieOpts(req)) });
       } catch (err) {
         sendJson(res, 400, { error: err.message });
       }
@@ -357,7 +361,7 @@ export function createOrbitServer(options = {}) {
           targetType: 'user',
           targetId: user.id,
         });
-        sendJson(res, 200, { user }, { 'Set-Cookie': buildSessionCookie(token) });
+        sendJson(res, 200, { user }, { 'Set-Cookie': buildSessionCookie(token, sessionCookieOpts(req)) });
       } catch (err) {
         sendJson(res, 400, { error: err.message });
       }
@@ -392,7 +396,7 @@ export function createOrbitServer(options = {}) {
           targetType: 'user',
           targetId: user.id,
         });
-        sendJson(res, 201, { user }, { 'Set-Cookie': buildSessionCookie(token) });
+        sendJson(res, 201, { user }, { 'Set-Cookie': buildSessionCookie(token, sessionCookieOpts(req)) });
       } catch (err) {
         sendJson(res, 400, { error: err.message });
       }
@@ -418,7 +422,6 @@ export function createOrbitServer(options = {}) {
       return;
     }
 
-    // ---- Telemetry Snapshot, Series, Replay & SSE ----
     if (req.method === 'GET' && pathname === '/api/snapshot') {
       sendJson(res, 200, engine.getSnapshot());
       return;
@@ -465,7 +468,6 @@ export function createOrbitServer(options = {}) {
       return;
     }
 
-    // ---- External Telemetry Ingestion API (API key or Admin session) ----
     if (req.method === 'POST' && pathname === '/api/ingest') {
       const rawApiKey = req.headers['x-api-key'];
       const keyRec = typeof rawApiKey === 'string' ? db.verifyApiKey(rawApiKey.trim()) : null;
@@ -523,7 +525,6 @@ export function createOrbitServer(options = {}) {
       return;
     }
 
-    // ---- Chaos Injection (Admin only) ----
     if (req.method === 'POST' && pathname === '/api/chaos') {
       const user = requireRole(req, res, 'admin');
       if (!user) return;
@@ -573,7 +574,6 @@ export function createOrbitServer(options = {}) {
       return;
     }
 
-    // ---- Incidents: Ack, Resolve, Stage, Comments ----
     const ackMatch = pathname.match(/^\/api\/incidents\/(INC-\d+)\/ack$/);
     if (req.method === 'POST' && ackMatch) {
       const user = requireRole(req, res, 'operator');
@@ -697,7 +697,6 @@ export function createOrbitServer(options = {}) {
       }
     }
 
-    // ---- Alert Rules & Webhooks ----
     if (req.method === 'GET' && pathname === '/api/rules') {
       const user = requireRole(req, res, 'operator');
       if (!user) return;
@@ -710,7 +709,12 @@ export function createOrbitServer(options = {}) {
       if (!user) return;
       try {
         const body = await readJsonBody(req);
-        if (!body.name || !['latency_ms', 'error_rate', 'cpu_pct', 'rps'].includes(body.metric) || !['>', '>=', '<', '<='].includes(body.operator)) {
+        if (
+          !body.name ||
+          !['latency_ms', 'error_rate', 'cpu_pct', 'rps'].includes(body.metric) ||
+          !['>', '>=', '<', '<='].includes(body.operator) ||
+          !Number.isFinite(Number(body.threshold))
+        ) {
           sendJson(res, 400, { error: 'Invalid alert rule payload' });
           return;
         }
@@ -785,7 +789,6 @@ export function createOrbitServer(options = {}) {
       return;
     }
 
-    // ---- API Keys (Admin only) ----
     if (req.method === 'GET' && pathname === '/api/keys') {
       const user = requireRole(req, res, 'admin');
       if (!user) return;
@@ -836,7 +839,6 @@ export function createOrbitServer(options = {}) {
       return;
     }
 
-    // ---- Audit Log ----
     if (req.method === 'GET' && pathname === '/api/audit') {
       const user = requireRole(req, res, 'operator');
       if (!user) return;
@@ -862,7 +864,6 @@ export function createOrbitServer(options = {}) {
     tickTimer = setInterval(async () => {
       const { snapshot, events } = engine.tick({ autoAnomaly: true });
       samplePersistTick++;
-      // Persist all regions every 3rd tick (~6s) to keep SQLite compact yet replay-rich
       if (samplePersistTick % 3 === 0) {
         db.insertMetricSamples(
           snapshot.regions.map((r) => ({

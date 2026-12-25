@@ -366,8 +366,19 @@ export class OrbitTelemetryEngine {
       for (const inc of incidents) {
         if (inc.status === 'open' && this.regions[inc.regionId]) {
           const r = this.regions[inc.regionId];
+          const tpl = CHAOS_TEMPLATES[inc.type] ?? CHAOS_TEMPLATES.latency_spike;
           r.activeIncidentId = inc.id;
           r.status = inc.severity;
+          r.anomaly = {
+            incidentId: inc.id,
+            type: inc.type,
+            severity: inc.severity,
+            latencyMult: tpl.latencyMult,
+            errorAdd: tpl.errorAdd,
+            cpuAdd: tpl.cpuAdd,
+            ttlTicks: 30,
+            remainingTicks: 30,
+          };
         }
       }
       this._recomputeLinks();

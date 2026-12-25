@@ -62,6 +62,9 @@ test('health, readiness, metrics, and static DB protection', async () => {
 
     const blocked = await req('/data/orbitops.sqlite');
     assert.equal(blocked.status, 403);
+    assert.equal((await req('/server/db.mjs')).status, 403);
+    assert.equal((await req('/.git/config')).status, 403);
+    assert.equal((await req('/Dockerfile')).status, 403);
   } finally {
     await app.close();
   }

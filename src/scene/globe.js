@@ -163,7 +163,6 @@ export function createOrbitGlobe(canvas, callbacks = {}) {
   const blackTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
   blackTex.needsUpdate = true;
 
-  // Postprocessing pipeline
   const torusComposer = new EffectComposer(renderer);
   torusComposer.renderToScreen = false;
   torusComposer.setPixelRatio(activeDpr);
@@ -226,7 +225,6 @@ export function createOrbitGlobe(canvas, callbacks = {}) {
   finalPass.uniforms.haloTexture.value = blackTex;
   finalComposer.addPass(finalPass);
 
-  // Interactive OrbitControls
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.dampingFactor = 0.06;
@@ -256,12 +254,10 @@ export function createOrbitGlobe(canvas, callbacks = {}) {
     isUserDragging = false;
   });
 
-  // Shared uniforms
   const uRes = new THREE.Vector2(width * activeDpr, height * activeDpr);
   const studioSunDir = new THREE.Vector3(-0.9, 0.18, 0.4).normalize();
   const activeSunDir = studioSunDir.clone();
 
-  // Hierarchy
   const worldGroup = new THREE.Group();
   scene.add(worldGroup);
 
@@ -288,7 +284,6 @@ export function createOrbitGlobe(canvas, callbacks = {}) {
   const arcGroup = new THREE.Group();
   planetGroup.add(arcGroup);
 
-  // Atmosphere halo glow billboard
   const glowMat = new THREE.ShaderMaterial({
     uniforms: {
       uGlow: { value: hexToVec3(CONFIG.glowColor) },
@@ -313,7 +308,6 @@ export function createOrbitGlobe(canvas, callbacks = {}) {
   glowMesh.layers.set(LAYERS.ENTIRE_SCENE);
   worldGroup.add(glowMesh);
 
-  // Ambient motes
   const atmoGeo = new THREE.BufferGeometry();
   const atmoPos = new Float32Array(CONFIG.atmoCount * 3);
   const atmoSizes = new Float32Array(CONFIG.atmoCount);
@@ -372,7 +366,6 @@ export function createOrbitGlobe(canvas, callbacks = {}) {
   };
   scene.add(atmoPoints);
 
-  // Starfield
   const starGeo = new THREE.BufferGeometry();
   const starPos = new Float32Array(CONFIG.starCount * 3);
   const starSeeds = new Float32Array(CONFIG.starCount);
@@ -431,7 +424,6 @@ export function createOrbitGlobe(canvas, callbacks = {}) {
   starPoints.layers.set(LAYERS.ENTIRE_SCENE);
   scene.add(starPoints);
 
-  // Interactive calibrated region beacons (core + animated ping ring + hit sphere)
   const regionObjects = {};
   const hitMeshes = [];
 
@@ -513,7 +505,6 @@ export function createOrbitGlobe(canvas, callbacks = {}) {
     };
   });
 
-  // Animated great-circle backbone arcs
   const arcEntries = [];
   BACKBONE_LINKS.forEach(([fromId, toId], idx) => {
     const fromDef = REGION_BY_ID[fromId];
@@ -585,7 +576,6 @@ export function createOrbitGlobe(canvas, callbacks = {}) {
     });
   });
 
-  // Cloud shells
   const cloudEntries = [];
   const cloudTimeUniforms = [];
   const cloudSunUniforms = [];
@@ -654,7 +644,6 @@ export function createOrbitGlobe(canvas, callbacks = {}) {
     });
   });
 
-  // Load planet + night lights GLB
   let planetTimeUniform = null;
   let planetSunUniform = null;
   const dracoLoader = new DRACOLoader();
@@ -811,7 +800,6 @@ export function createOrbitGlobe(canvas, callbacks = {}) {
     onError
   );
 
-  // Pointer raycasting for hover + click
   const raycaster = new THREE.Raycaster();
   const pointerNdc = new THREE.Vector2(-10, -10);
   let pointerClient = { x: 0, y: 0 };

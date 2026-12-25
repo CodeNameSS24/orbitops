@@ -8,7 +8,7 @@ const ALL_WINDOWS = { ...WINDOW_CONFIG, '7d': { label: '7d', points: 56, sampleS
 // URL-synced view state
 const params = new URLSearchParams(window.location.search);
 const state = {
-  mode: 'connecting', // 'sse' | 'sim'
+  mode: 'connecting',
   user: null,
   authMode: 'login',
   snapshot: null,
@@ -26,7 +26,6 @@ const state = {
   seriesCache: null,
   commentsIncidentId: null,
   comments: [],
-  // Replay state
   replayActive: false,
   replayPlaying: false,
   replaySpeed: 1,
@@ -49,7 +48,6 @@ function syncUrl() {
   window.history.replaceState(null, '', target);
 }
 
-// DOM refs
 const $ = (id) => document.getElementById(id);
 const canvas = $('globe-canvas');
 const loadingPill = $('loading-pill');
@@ -70,6 +68,7 @@ const tableModal = $('table-modal');
 const tableBody = $('table-body');
 const authModal = $('auth-modal');
 const opsModal = $('ops-modal');
+const guideModal = $('guide-modal');
 const opsBody = $('ops-body');
 const replayBar = $('replay-bar');
 const replaySlider = $('replay-slider');
@@ -77,7 +76,6 @@ const replayMarkers = $('replay-markers');
 const replayTime = $('replay-time');
 const toasts = $('toasts');
 
-// Populate chaos region dropdown
 for (const r of REGIONS) {
   const opt = document.createElement('option');
   opt.value = r.id;
@@ -85,7 +83,6 @@ for (const r of REGIONS) {
   chaosRegion.appendChild(opt);
 }
 
-// Helpers
 function fmtRps(n) {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
   if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
@@ -146,7 +143,6 @@ function requireAuthPrompt(requiredRole, actionLabel) {
   return false;
 }
 
-// Sparkline renderer
 function renderSparkline(svgEl, statsEl, values, color, unit = '') {
   const slice = (values || []).slice(-60);
   if (!slice.length) return;
@@ -181,7 +177,6 @@ function renderSparkline(svgEl, statsEl, values, color, unit = '') {
   statsEl.textContent = `avg ${fmtVal(avg)}${unit === 'rps' ? '' : unit} · peak ${fmtVal(max)}${unit === 'rps' ? '' : unit}`;
 }
 
-// 3D Globe
 const globe = createOrbitGlobe(canvas, {
   onReady() {
     loadingPill.style.opacity = '0';
@@ -231,7 +226,6 @@ if (globe) {
   globe.setAutoRotate(state.autoRotate);
 }
 
-// Auth UI
 function syncAuthUi() {
   const lbl = $('auth-btn-label');
   if (state.user) {
@@ -293,7 +287,6 @@ async function demoLogin(role) {
   }
 }
 
-// Rendering KPIs, Rail, Inspector, Comments, Table
 function renderKpis(snap) {
   const s = snap.summary;
   $('kpi-rps').textContent = `${fmtRps(s.totalRps)}/s`;
@@ -545,7 +538,7 @@ function selectRegion(regionId, fly = true) {
     renderRail(state.snapshot);
     renderInspector(state.snapshot);
   }
-  loadRegionSeries(regionId, state.windowKey);
+  if (!state.replayActive) loadRegionSeries(regionId, state.windowKey);
 }
 
 function closeInspector() {
@@ -558,7 +551,6 @@ function closeInspector() {
   if (state.snapshot) renderRail(state.snapshot);
 }
 
-// Ops Console Tabs
 async function renderOpsTab() {
   if (state.mode !== 'sse') {
     opsBody.innerHTML = '<div class="empty-state">Ops Console requires the live Node.js server (<code>npm start</code>).</div>';
@@ -715,7 +707,6 @@ async function renderOpsTab() {
   opsBody.innerHTML = `<div class="table-wrap"><table class="data-table"><thead><tr><th>Timestamp</th><th>Actor</th><th>Role</th><th>Action</th><th>Target</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
-// Historical Replay Scrubber
 async function enterReplay() {
   if (state.mode !== 'sse') {
     pushToast('Historical replay requires the SQLite Node server (npm start).', 'warn');
@@ -777,7 +768,6 @@ function exitReplay() {
   }
 }
 
-// Data Layer: SSE + local fallback
 let localEngine = null;
 let sseSource = null;
 
@@ -859,6 +849,10 @@ function connectStream() {
 
 // Mutations
 async function injectChaos(regionId, type) {
+  if (state.replayActive) {
+    pushToast('Exit replay mode to modify live incidents.', 'warn');
+    return;
+  }
   if (!requireAuthPrompt('admin', 'inject chaos faults')) return;
   if (state.mode === 'sse') {
     const { ok, status, data } = await apiFetch('/api/chaos', {
@@ -881,6 +875,10 @@ async function injectChaos(regionId, type) {
 }
 
 async function ackIncident(incidentId) {
+  if (state.replayActive) {
+    pushToast('Exit replay mode to modify live incidents.', 'warn');
+    return;
+  }
   if (!requireAuthPrompt('operator', 'acknowledge incidents')) return;
   if (state.mode === 'sse') {
     const { ok, data } = await apiFetch(`/api/incidents/${encodeURIComponent(incidentId)}/ack`, { method: 'POST' });
@@ -894,6 +892,10 @@ async function ackIncident(incidentId) {
 }
 
 async function resolveIncident(incidentId) {
+  if (state.replayActive) {
+    pushToast('Exit replay mode to modify live incidents.', 'warn');
+    return;
+  }
   if (!requireAuthPrompt('operator', 'resolve incidents')) return;
   if (state.mode === 'sse') {
     const { ok, data } = await apiFetch(`/api/incidents/${encodeURIComponent(incidentId)}/resolve`, { method: 'POST' });
@@ -907,6 +909,10 @@ async function resolveIncident(incidentId) {
 }
 
 async function changeStage(incidentId, stage) {
+  if (state.replayActive) {
+    pushToast('Exit replay mode to modify live incidents.', 'warn');
+    return;
+  }
   if (!requireAuthPrompt('operator', 'update incident stage')) return;
   if (state.mode === 'sse') {
     const { ok, data } = await apiFetch(`/api/incidents/${encodeURIComponent(incidentId)}/status`, {
@@ -922,7 +928,6 @@ async function changeStage(incidentId, stage) {
   applySnapshot(localEngine.getSnapshot());
 }
 
-// Control button sync
 function syncControlButtons() {
   $('toggle-sun').classList.toggle('active', state.liveSun);
   $('toggle-sun').setAttribute('aria-pressed', String(state.liveSun));
@@ -940,7 +945,6 @@ function syncControlButtons() {
 }
 syncControlButtons();
 
-// Event wiring
 document.querySelectorAll('.rail-tab').forEach((tab) => {
   tab.addEventListener('click', () => {
     state.activeTab = tab.dataset.tab;
@@ -1114,6 +1118,10 @@ $('brand-reset').addEventListener('click', () => { closeInspector(); if (globe) 
 $('btn-perf').addEventListener('click', () => { state.perfOpen = !state.perfOpen; syncControlButtons(); });
 
 const openTable = () => { tableModal.classList.remove('hidden'); if (state.snapshot) renderTable(state.snapshot); };
+$('btn-guide').addEventListener('click', () => guideModal.classList.remove('hidden'));
+$('guide-close').addEventListener('click', () => guideModal.classList.add('hidden'));
+guideModal.addEventListener('click', (e) => { if (e.target === guideModal) guideModal.classList.add('hidden'); });
+
 $('btn-table').addEventListener('click', openTable);
 $('fallback-table-btn').addEventListener('click', openTable);
 $('table-close').addEventListener('click', () => tableModal.classList.add('hidden'));
@@ -1123,11 +1131,14 @@ window.addEventListener('keydown', (e) => {
   const tag = document.activeElement?.tagName;
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
   if (e.key === 'Escape') {
-    if (!opsModal.classList.contains('hidden')) opsModal.classList.add('hidden');
+    if (!guideModal.classList.contains('hidden')) guideModal.classList.add('hidden');
+    else if (!opsModal.classList.contains('hidden')) opsModal.classList.add('hidden');
     else if (!authModal.classList.contains('hidden')) authModal.classList.add('hidden');
     else if (!tableModal.classList.contains('hidden')) tableModal.classList.add('hidden');
     else if (!chaosPanel.classList.contains('hidden')) chaosPanel.classList.add('hidden');
     else if (state.selectedRegionId) closeInspector();
+  } else if (e.key === '?') {
+    guideModal.classList.toggle('hidden');
   } else if (e.key === 'r' || e.key === 'R') {
     closeInspector();
     if (globe) globe.resetView();

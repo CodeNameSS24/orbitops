@@ -1,25 +1,25 @@
-# OrbitOps — Full-Stack 3D Global Incident Command Center
+# OrbitOps
 
-OrbitOps is a full-stack observability & incident command center pairing a **custom-shader Three.js Earth** with a **zero-dependency Node.js + SQLite backend**, real-time **SSE streaming**, **API-key metric ingestion**, **alert rules with HMAC-signed webhooks**, **auth + RBAC + audit logging**, **collaborative incident timelines**, **historical outage replay**, **Docker Compose**, and **GitHub Actions CI**.
+Real-time 3D global incident command center combining a custom-shader Three.js Earth with a zero-dependency Node.js + SQLite backend, Server-Sent Events (SSE) streaming, API-key ingestion, threshold alerting, RBAC auth, and historical outage replay.
 
-## Highlights
+## Features
 
-- **Calibrated 3D Earth (`src/scene/globe.js`):** Custom GLSL day/night city lights, terrain relief via `dFdx`/`dFdy`, ocean shimmer/flow/sun-glint, atmosphere halo, three drifting cloud shells, starfield, live **UTC solar terminator**, and animated great-circle failover arcs. Verified **20/20** land/ocean coordinate accuracy against real global cities.
-- **SQLite Persistence & Historical Replay (`server/db.mjs`):** Built-in `node:sqlite` (`WAL` mode) stores users, hashed sessions, API keys, time-series `metric_samples`, `incidents`, `incident_comments`, `alert_rules`, `webhook_deliveries`, `audit_logs`, and `events`. Powers real SQL time-bucketed queries (`15m / 1h / 24h / 7d`) and a timeline **Replay Scrubber** (`Play/Pause`, `1× / 4×`).
-- **Real Telemetry Ingestion & Alerting (`server/alerts.mjs`, `worker/probe.mjs`):** API key–protected `POST /api/ingest` (with sliding-window rate limiting) accepts batches from external agents or the included probe worker. Evaluates alert rules with consecutive-breach tracking & cooldown deduplication, dispatching **HMAC-SHA256 signed webhooks** with exponential backoff retries.
-- **Auth, RBAC & Audit Trail (`server/auth.mjs`):** `scrypt`-salted passwords, server-side hashed `HttpOnly` sessions, role hierarchy (`viewer < operator < admin`), append-only audit log, and live SSE-synced incident comments + workflow stages.
-- **Production Hygiene:** `/healthz`, `/readyz`, Prometheus `/metrics`, multi-stage `Dockerfile`, `docker-compose.yml` (`api` + `probe-worker`), and GitHub Actions CI running unit tests, HTTP integration tests, syntax checks, and Docker build verification.
+- **Interactive 3D Globe:** Custom GLSL day/night city lights, terrain relief, ocean glint/flow, cloud shells, atmosphere halo, live UTC solar terminator, animated great-circle failover arcs, hover tooltips, click-to-fly camera transitions, and adaptive DPR.
+- **Persistence & Replay:** Built-in `node:sqlite` (WAL) storing metrics, incidents, comments, alert rules, webhook deliveries, sessions, API keys, and audit logs. Supports `15m / 1h / 24h / 7d` time-bucketed queries and a timeline replay scrubber.
+- **Ingestion & Alerting:** Rate-limited `POST /api/ingest` (`X-API-Key`), standalone HTTP/edge probe worker (`worker/probe.mjs`), consecutive-breach alert rules with cooldown deduplication, and HMAC-SHA256 signed webhooks with retry backoff.
+- **Auth & Workflow:** `scrypt`-hashed passwords, `HttpOnly` sessions, RBAC (`viewer < operator < admin`), append-only audit trail, incident workflow stages, and live SSE-synced operator comments.
+- **Ops & Accessibility:** `/healthz`, `/readyz`, Prometheus `/metrics`, Docker Compose setup, GitHub Actions CI, keyboard shortcuts, and an accessible Table View fallback.
 
 ## Quick Start
 
-### Local (Node.js 22.13+ / 24+)
+Requires **Node.js 22.13+**.
 
 ```bash
-npm start   # starts full-stack server at http://127.0.0.1:4173
-npm test    # runs 11 unit + HTTP integration tests
+npm start   # http://127.0.0.1:4173
+npm test    # unit + HTTP integration tests
 ```
 
-Optional probe worker (in a second terminal after creating an API key in **Ops Console → API Keys**):
+Run the optional probe worker after generating a key in **Ops → API Keys**:
 
 ```bash
 ORBITOPS_API_URL=http://127.0.0.1:4173 ORBITOPS_API_KEY=ops_YOUR_KEY npm run probe
@@ -31,59 +31,52 @@ ORBITOPS_API_URL=http://127.0.0.1:4173 ORBITOPS_API_KEY=ops_YOUR_KEY npm run pro
 docker compose up --build
 ```
 
-Starts `orbitops-api` (with persistent SQLite volume) and `orbitops-probe` (reporting into `POST /api/ingest`).
+Starts `orbitops-api` (with persistent SQLite volume) and `orbitops-probe`.
 
-## Demo Accounts (1-Click in Sign In Modal)
+## Demo Accounts
 
-| Role | Email | Password | Permissions |
-| :--- | :--- | :--- | :--- |
-| **Admin** | `admin@orbitops.dev` | `admin123` | Chaos injection, alert rules, API keys + all Operator actions |
-| **Operator** | `operator@orbitops.dev` | `operator123` | Ack/resolve incidents, workflow stages, comments, audit log |
-| **Viewer** | `viewer@orbitops.dev` | `viewer123` | Read-only globe, table view, and historical replay |
+| Role | Email | Password |
+| :--- | :--- | :--- |
+| Admin | `admin@orbitops.dev` | `admin123` |
+| Operator | `operator@orbitops.dev` | `operator123` |
+| Viewer | `viewer@orbitops.dev` | `viewer123` |
 
-## Architecture
+## Structure
 
 ```text
-├── index.html                  # App shell + Three.js importmap
-├── styles.css                  # Deep-space glassmorphism UI system
-├── Dockerfile / docker-compose.yml
-├── .github/workflows/ci.yml    # Automated tests + Docker build smoke test
-├── server/
-│   ├── index.mjs               # HTTP + SSE server, REST API, /metrics, /readyz
-│   ├── db.mjs                  # node:sqlite schema, WAL, time-bucketed & replay queries
-│   ├── auth.mjs                # scrypt hashing, sessions, RBAC, HMAC signing
-│   ├── alerts.mjs              # Consecutive-breach alert engine + webhook retries
-│   └── ratelimit.mjs           # Sliding-window rate limiter
-├── worker/
-│   └── probe.mjs               # Standalone HTTP/edge telemetry probe agent
-├── src/
-│   ├── core/                   # Isomorphic geo math, regions, telemetry engine
-│   ├── scene/globe.js          # Three.js shaders, arcs, raycasting, adaptive DPR
-│   └── ui/app.js               # Auth, Ops Console, Replay scrubber, SSE + fallback
-└── tests/
-    ├── core.test.mjs           # Unit tests (geo math, arcs, sun, telemetry)
-    └── integration.test.mjs    # HTTP integration tests (auth/RBAC, ingest, HMAC, replay)
+index.html                  # App shell + Three.js importmap
+styles.css                  # Glassmorphism UI styles
+Dockerfile / docker-compose.yml
+.github/workflows/ci.yml    # Tests + Docker build check
+server/
+  index.mjs                 # HTTP/SSE server & REST API
+  db.mjs                    # node:sqlite schema, time-bucketed & replay queries
+  auth.mjs                  # scrypt, sessions, RBAC, HMAC signing
+  alerts.mjs                # Alert rule evaluator & webhook dispatcher
+  ratelimit.mjs             # Sliding-window rate limiter
+worker/probe.mjs            # Standalone telemetry probe worker
+src/
+  core/                     # Shared geo math, regions, telemetry engine
+  scene/globe.js            # Three.js shaders, arcs, raycasting
+  ui/app.js                 # UI controller (SSE + local fallback)
+tests/
+  core.test.mjs             # Unit tests
+  integration.test.mjs      # HTTP integration tests
 ```
 
-## Key API Routes
+## API Overview
 
-| Method | Route | Auth | Description |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/healthz`, `/readyz`, `/metrics` | Public | Liveness, SQLite readiness, Prometheus metrics |
-| `GET` | `/api/stream` | Public | Real-time SSE (`snapshot`, `event`, `comment`) |
-| `GET` | `/api/series/:regionId?window=` | Public | SQLite time-bucketed metrics (`15m/1h/24h/7d`) |
-| `GET` | `/api/replay/range`, `/api/replay?ts=` | Public | Historical replay timeline & snapshot |
-| `POST` | `/api/auth/login`, `demo-login`, `register`, `logout` | Public | Session auth (`HttpOnly` cookie) |
-| `POST` | `/api/ingest` | `X-API-Key` / `admin` | Rate-limited external metric ingestion |
-| `POST` | `/api/chaos` | `admin` | Inject live fault & trigger failover arcs |
-| `POST` | `/api/incidents/:id/ack`, `resolve`, `status`, `comments` | `operator+` | Collaborative incident workflow |
-| `GET/POST/PATCH/DELETE` | `/api/rules`, `/api/webhooks/deliveries` | `operator+` / `admin` | Alert rules & webhook logs |
-| `GET/POST/DELETE` | `/api/keys` | `admin` | Create/revoke hashed ingestion API keys |
-| `GET` | `/api/audit` | `operator+` | Append-only audit log |
-
-## Resume Bullet Ideas
-
-- **OrbitOps — Full-Stack 3D Global Incident Command Center** *(Three.js, WebGL/GLSL, Node.js, SQLite, SSE, Docker)*
-  - Engineered a full-stack observability platform with a rate-limited ingestion API (`X-API-Key`), consecutive-breach alert rules with HMAC-SHA256 signed webhooks (retry backoff), and SSE fan-out onto a custom-shader WebGL Earth with live UTC solar terminator (**60 FPS**, adaptive DPR).
-  - Built persistent `node:sqlite` (WAL) time-series storage powering time-bucketed SQL queries (`15m–7d`) and a historical outage **Replay Scrubber**, alongside `scrypt`/session RBAC auth (`viewer/operator/admin`), append-only audit logging, and real-time collaborative incident comments.
-  - Packaged with a standalone probe worker, Prometheus `/metrics`, multi-stage `Dockerfile` + `docker-compose.yml`, GitHub Actions CI, and **11/11** passing unit & HTTP integration tests (`node --test`).
+| Route | Auth | Purpose |
+| :--- | :--- | :--- |
+| `GET /healthz`, `/readyz`, `/metrics` | Public | Health, readiness, Prometheus metrics |
+| `GET /api/stream` | Public | SSE stream (`snapshot`, `event`, `comment`) |
+| `GET /api/series/:regionId?window=` | Public | Time-bucketed metrics (`15m`, `1h`, `24h`, `7d`) |
+| `GET /api/replay/range`, `/api/replay?ts=` | Public | Historical replay timeline & snapshot |
+| `POST /api/auth/*` | Public | `login`, `demo-login`, `register`, `logout` |
+| `POST /api/ingest` | `X-API-Key` / `admin` | Ingest regional metric batches |
+| `POST /api/chaos` | `admin` | Inject fault & trigger failover arcs |
+| `POST /api/incidents/:id/*` | `operator+` | `ack`, `resolve`, `status`, `comments` |
+| `GET/POST/PATCH/DELETE /api/rules` | `operator+` / `admin` | Manage alert rules & webhooks |
+| `GET /api/webhooks/deliveries` | `operator+` | Webhook delivery history |
+| `GET/POST/DELETE /api/keys` | `admin` | Create/revoke ingestion API keys |
+| `GET /api/audit` | `operator+` | Append-only audit log |

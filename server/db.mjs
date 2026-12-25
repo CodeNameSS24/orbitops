@@ -211,7 +211,6 @@ export class OrbitDatabase {
       });
     }
 
-    // Seed a deterministic probe key if env var ORBITOPS_PROBE_KEY is set (used by Docker probe-worker)
     const envProbeKey = process.env.ORBITOPS_PROBE_KEY;
     if (envProbeKey) {
       const hash = sha256Hex(envProbeKey);
@@ -263,7 +262,6 @@ export class OrbitDatabase {
     }
   }
 
-  // ---- Users & Sessions ----
   getUserByEmail(email) {
     return this.db.prepare('SELECT * FROM users WHERE lower(email) = lower(?)').get(String(email).trim());
   }
@@ -312,7 +310,6 @@ export class OrbitDatabase {
     this.db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256Hex(token));
   }
 
-  // ---- API Keys ----
   createApiKey({ name, createdBy = null }) {
     const rawKey = generateOpaqueToken('ops_');
     const id = `key_${crypto.randomBytes(5).toString('hex')}`;
@@ -345,7 +342,6 @@ export class OrbitDatabase {
     return res.changes > 0;
   }
 
-  // ---- Metrics & Time-Series Replay ----
   insertMetricSamples(samples) {
     if (!samples.length) return;
     const stmt = this.db.prepare(`
@@ -516,7 +512,6 @@ export class OrbitDatabase {
     };
   }
 
-  // ---- Incidents & Comments ----
   _mapIncident(row) {
     if (!row) return null;
     return {
@@ -622,7 +617,6 @@ export class OrbitDatabase {
     `).all(incidentId);
   }
 
-  // ---- Alert Rules & Webhook Deliveries ----
   _mapRule(row) {
     if (!row) return null;
     return {
@@ -681,14 +675,20 @@ export class OrbitDatabase {
   updateAlertRule(id, patch) {
     const existing = this.db.prepare('SELECT * FROM alert_rules WHERE id = ?').get(id);
     if (!existing) return null;
+    const nextThreshold = patch.threshold !== undefined && Number.isFinite(Number(patch.threshold))
+      ? Number(patch.threshold)
+      : existing.threshold;
+    const nextCooldown = patch.cooldownSec !== undefined && Number.isFinite(Number(patch.cooldownSec))
+      ? Math.max(10, Math.min(86400, Number(patch.cooldownSec)))
+      : existing.cooldown_sec;
     this.db.prepare(`
       UPDATE alert_rules
       SET enabled = ?, threshold = ?, cooldown_sec = ?, webhook_url = ?, webhook_secret = ?, last_triggered_at = ?
       WHERE id = ?
     `).run(
       patch.enabled !== undefined ? (patch.enabled ? 1 : 0) : existing.enabled,
-      patch.threshold !== undefined ? Number(patch.threshold) : existing.threshold,
-      patch.cooldownSec !== undefined ? Number(patch.cooldownSec) : existing.cooldown_sec,
+      nextThreshold,
+      nextCooldown,
       patch.webhookUrl !== undefined ? (patch.webhookUrl || null) : existing.webhook_url,
       patch.webhookSecret !== undefined ? (patch.webhookSecret || null) : existing.webhook_secret,
       patch.lastTriggeredAt !== undefined ? patch.lastTriggeredAt : existing.last_triggered_at,
@@ -723,7 +723,6 @@ export class OrbitDatabase {
     `).all(limit).map((r) => ({ ...r, ok: Boolean(r.ok) }));
   }
 
-  // ---- Events & Audit Log ----
   appendEvent(evt) {
     this.db.prepare(`
       INSERT OR REPLACE INTO events (id, ts, level, region_id, region_code, message)
