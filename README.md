@@ -2,8 +2,7 @@
 
 Real-time 3D global incident command center combining a custom-shader Three.js Earth with a zero-dependency Node.js + SQLite backend, Server-Sent Events (SSE) streaming, API-key ingestion, threshold alerting, RBAC auth, and historical outage replay.
 
-**Live Demo:** https://orbitops-6xip.onrender.com/ *(Hosted on Render free tier — first visit may take ~30–50s to wake.)*
-
+**Live Demo:** https://orbitops-6xip.onrender.com/ 
 ## Screenshots
 
 ![OrbitOps Live Overview](docs/screenshots/01-overview.png)
