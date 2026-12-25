@@ -1,0 +1,37 @@
+services:
+  orbitops-api:
+    build: .
+    container_name: orbitops-api
+    ports:
+      - "4173:4173"
+    environment:
+      NODE_ENV: production
+      HOST: "0.0.0.0"
+      PORT: "4173"
+      TICK_MS: "2000"
+      ORBITOPS_DB_PATH: /app/data/orbitops.sqlite
+      ORBITOPS_PROBE_KEY: ${ORBITOPS_PROBE_KEY:-ops_local_docker_probe_key_change_me}
+    volumes:
+      - orbitops-data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4173/readyz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  orbitops-probe:
+    build: .
+    container_name: orbitops-probe
+    depends_on:
+      orbitops-api:
+        condition: service_healthy
+    environment:
+      ORBITOPS_API_URL: http://orbitops-api:4173
+      ORBITOPS_PROBE_KEY: ${ORBITOPS_PROBE_KEY:-ops_local_docker_probe_key_change_me}
+      PROBE_INTERVAL_MS: "5000"
+    command: ["node", "worker/probe.mjs"]
+    restart: unless-stopped
+
+volumes:
+  orbitops-data:

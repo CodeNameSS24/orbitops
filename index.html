@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OrbitOps — Real-Time Global Incident Command Center</title>
+  <meta name="description" content="Live 3D global infrastructure & incident command center with real-time telemetry streaming, calibrated geospatial coordinates, animated backbone arcs, and UTC solar terminator." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2304060f'/%3E%3Cpath d='M16 7 26 24H6z' fill='%235df0a8'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+
+  <script type="importmap">
+  { "imports": {
+    "three": "https://unpkg.com/three@0.143.0/build/three.module.js",
+    "three/examples/jsm/": "https://unpkg.com/three@0.143.0/examples/jsm/"
+  }}
+  </script>
+</head>
+<body>
+  <canvas class="planet-canvas" id="globe-canvas" aria-label="Interactive 3D Earth showing global infrastructure regions and traffic routes"></canvas>
+
+  <!-- Loading Indicator -->
+  <div class="loading-pill" id="loading-pill" role="status" aria-live="polite">
+    <span class="pulse-dot"></span>
+    <span>Initializing orbital telemetry…</span>
+  </div>
+
+  <!-- WebGL Fallback Notice -->
+  <div class="webgl-fallback hidden" id="webgl-fallback" role="alert">
+    <strong>3D globe unavailable in this browser context.</strong>
+    <span>All live telemetry remains accessible in Table View.</span>
+    <button type="button" class="btn btn-primary btn-sm" id="fallback-table-btn">Open Table View</button>
+  </div>
+
+  <!-- Hover Tooltip -->
+  <div class="pin-tooltip hidden" id="pin-tooltip" role="tooltip">
+    <div class="tip-top">
+      <span class="status-dot" id="tip-dot"></span>
+      <strong id="tip-city">Frankfurt</strong>
+      <span class="tip-code" id="tip-code">eu-central-1</span>
+    </div>
+    <div class="tip-metrics">
+      <span><b id="tip-lat">21ms</b> p95</span>
+      <span><b id="tip-rps">42.1k</b> rps</span>
+      <span><b id="tip-err">0.15%</b> err</span>
+    </div>
+    <div class="tip-hint">Click to inspect</div>
+  </div>
+
+  <!-- Top Command Header -->
+  <header class="topbar">
+    <div class="brand-cluster">
+      <button type="button" class="brand" id="brand-reset" title="Reset globe view (R)">
+        <span class="brand-mark" aria-hidden="true">▲</span>
+        <span>OrbitOps</span>
+      </button>
+      <span class="conn-pill" id="conn-pill" title="Telemetry stream status">
+        <span class="pulse-dot"></span>
+        <span id="conn-label">CONNECTING</span>
+      </span>
+    </div>
+
+    <div class="kpi-strip" aria-label="Global telemetry summary">
+      <div class="kpi">
+        <span class="kpi-label">Throughput</span>
+        <span class="kpi-val" id="kpi-rps">—</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">Avg p95</span>
+        <span class="kpi-val" id="kpi-lat">—</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">Error Rate</span>
+        <span class="kpi-val" id="kpi-err">—</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">Regions</span>
+        <span class="kpi-val" id="kpi-regions">—</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">Incidents</span>
+        <span class="kpi-val kpi-incidents" id="kpi-incidents">0</span>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <button type="button" class="btn btn-chaos btn-sm" id="btn-chaos" title="Inject simulated incident (C)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/>
+        </svg>
+        <span><span class="hide-sm">Inject </span>Fault</span>
+      </button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-ops" title="Ops Console: alert rules, webhooks, API keys & audit log (O)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>
+          <path d="m9 12 2 2 4-4"/>
+        </svg>
+        <span class="hide-sm">Ops</span>
+      </button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-table" title="Accessible data table (T)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="2"/>
+          <path d="M3 9h18M3 15h18M9 9v12"/>
+        </svg>
+        <span class="hide-sm">Table</span>
+      </button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-auth" title="Sign in or switch role">
+        <span id="auth-btn-label">Sign In</span>
+      </button>
+      <button type="button" class="btn btn-ghost btn-sm icon-only" id="btn-perf" aria-pressed="false" title="Toggle WebGL performance HUD">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 19V5M4 19h16M8 16v-4M13 16V8M18 16v-7"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Chaos Injector Popover -->
+  <section class="chaos-panel glass hidden" id="chaos-panel" aria-label="Chaos fault injector">
+    <div class="panel-head">
+      <h3>Chaos Injector</h3>
+      <button type="button" class="icon-close" id="chaos-close" aria-label="Close chaos panel">×</button>
+    </div>
+    <p class="panel-sub">Trigger a live regional fault to test failover arcs, alerts, and incident workflow.</p>
+    <label class="field">
+      <span>Target region</span>
+      <select id="chaos-region"></select>
+    </label>
+    <label class="field">
+      <span>Fault profile</span>
+      <select id="chaos-type">
+        <option value="latency_spike">Elevated p95 latency (Degraded)</option>
+        <option value="outage">Regional ingress outage (Critical)</option>
+        <option value="packet_loss">Subsea link packet loss (Degraded)</option>
+        <option value="traffic_surge">Unscheduled traffic surge (Degraded)</option>
+      </select>
+    </label>
+    <button type="button" class="btn btn-chaos full" id="chaos-submit">Trigger Incident</button>
+  </section>
+
+  <!-- Left Rail: Regions / Incidents / Events -->
+  <aside class="rail glass" id="left-rail" aria-label="Regions and incident feed">
+    <div class="rail-tabs" role="tablist">
+      <button type="button" role="tab" aria-selected="true" class="rail-tab active" data-tab="regions">
+        Regions <span class="tab-badge" id="badge-regions">12</span>
+      </button>
+      <button type="button" role="tab" aria-selected="false" class="rail-tab" data-tab="incidents">
+        Incidents <span class="tab-badge alert" id="badge-incidents">0</span>
+      </button>
+      <button type="button" role="tab" aria-selected="false" class="rail-tab" data-tab="events">
+        Stream
+      </button>
+      <button type="button" class="rail-collapse" id="rail-collapse" title="Toggle panel" aria-label="Collapse sidebar">‹</button>
+    </div>
+
+    <div class="rail-filters" id="rail-filters">
+      <button type="button" class="chip active" data-filter="all">All</button>
+      <button type="button" class="chip" data-filter="critical">Critical</button>
+      <button type="button" class="chip" data-filter="degraded">Degraded</button>
+      <button type="button" class="chip" data-filter="healthy">Healthy</button>
+    </div>
+
+    <div class="rail-body" id="rail-body"></div>
+  </aside>
+
+  <!-- Mobile Rail Re-open Button -->
+  <button type="button" class="rail-reopen glass hidden" id="rail-reopen" aria-label="Open regions panel">
+    <span>Regions &amp; Feed</span>
+    <span class="tab-badge alert" id="badge-reopen">0</span>
+  </button>
+
+  <!-- Right Drill-down Inspector Drawer -->
+  <aside class="drawer glass hidden" id="inspector-drawer" aria-label="Region telemetry inspector">
+    <div class="drawer-head">
+      <div>
+        <div class="drawer-eyebrow">
+          <span class="status-dot" id="insp-dot"></span>
+          <span id="insp-code">eu-central-1</span>
+          <span class="sep">·</span>
+          <span id="insp-coords">50.1°N, 8.7°E</span>
+        </div>
+        <h2 id="insp-city">Frankfurt</h2>
+        <div class="insp-meta" id="insp-meta">EU-Central Core · Replication Hub</div>
+      </div>
+      <button type="button" class="icon-close" id="drawer-close" aria-label="Close inspector (Esc)">×</button>
+    </div>
+
+    <div class="drawer-scroll">
+      <!-- Active Incident Banner -->
+      <div class="incident-banner hidden" id="insp-incident">
+        <div class="inc-head">
+          <span class="inc-id" id="inc-id">INC-101</span>
+          <span class="inc-sev" id="inc-sev">DEGRADED</span>
+        </div>
+        <div class="inc-title" id="inc-title">Elevated p95 latency</div>
+        <p class="inc-summary" id="inc-summary"></p>
+        <div class="inc-actions">
+          <select id="inc-stage" class="stage-select" aria-label="Incident workflow stage">
+            <option value="investigating">Investigating</option>
+            <option value="identified">Identified</option>
+            <option value="monitoring">Monitoring</option>
+            <option value="resolved">Resolved</option>
+          </select>
+          <button type="button" class="btn btn-ghost btn-xs" id="btn-ack">Ack</button>
+          <button type="button" class="btn btn-primary btn-xs" id="btn-resolve">Resolve</button>
+        </div>
+        <div class="comments-block">
+          <div class="comments-head">Operator Timeline</div>
+          <div class="comments-list" id="comments-list"></div>
+          <form class="comment-form" id="comment-form">
+            <input type="text" id="comment-input" placeholder="Post status note… (Operator+)" maxlength="400" autocomplete="off" />
+            <button type="submit" class="btn btn-ghost btn-xs">Post</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Window Selector -->
+      <div class="window-row">
+        <span class="section-label">Telemetry Window</span>
+        <div class="segmented" role="group" aria-label="Time window">
+          <button type="button" class="seg-btn" data-window="15m">15m</button>
+          <button type="button" class="seg-btn active" data-window="1h">1h</button>
+          <button type="button" class="seg-btn" data-window="24h">24h</button>
+          <button type="button" class="seg-btn" data-window="7d">7d</button>
+        </div>
+      </div>
+
+      <!-- Live Metrics Grid -->
+      <div class="metric-grid">
+        <div class="metric-tile">
+          <span class="m-label">p95 Latency</span>
+          <strong class="m-val" id="m-lat">—</strong>
+          <span class="m-sub" id="m-lat-base">base —</span>
+        </div>
+        <div class="metric-tile">
+          <span class="m-label">Throughput</span>
+          <strong class="m-val" id="m-rps">—</strong>
+          <span class="m-sub" id="m-pods">— pods</span>
+        </div>
+        <div class="metric-tile">
+          <span class="m-label">Error Rate</span>
+          <strong class="m-val" id="m-err">—</strong>
+          <span class="m-sub" id="m-uptime">uptime —</span>
+        </div>
+        <div class="metric-tile">
+          <span class="m-label">CPU / Mem</span>
+          <strong class="m-val" id="m-cpu">—</strong>
+          <span class="m-sub" id="m-solar">—</span>
+        </div>
+      </div>
+
+      <!-- SVG Sparklines -->
+      <div class="charts">
+        <div class="chart-card">
+          <div class="chart-head">
+            <span>p95 Latency (ms)</span>
+            <span class="chart-stats" id="chart-lat-stats"></span>
+          </div>
+          <svg class="sparkline" id="chart-lat" viewBox="0 0 320 64" preserveAspectRatio="none" aria-label="Latency sparkline"></svg>
+        </div>
+        <div class="chart-card">
+          <div class="chart-head">
+            <span>Throughput (RPS)</span>
+            <span class="chart-stats" id="chart-rps-stats"></span>
+          </div>
+          <svg class="sparkline" id="chart-rps" viewBox="0 0 320 64" preserveAspectRatio="none" aria-label="Throughput sparkline"></svg>
+        </div>
+        <div class="chart-card">
+          <div class="chart-head">
+            <span>Error Rate (%)</span>
+            <span class="chart-stats" id="chart-err-stats"></span>
+          </div>
+          <svg class="sparkline" id="chart-err" viewBox="0 0 320 64" preserveAspectRatio="none" aria-label="Error rate sparkline"></svg>
+        </div>
+      </div>
+
+      <!-- Backbone Links -->
+      <div class="sub-block">
+        <div class="section-label">Connected Backbone Links</div>
+        <div class="link-list" id="insp-links"></div>
+      </div>
+
+      <!-- Structured Logs -->
+      <div class="sub-block">
+        <div class="section-label">Live Structured Logs</div>
+        <div class="log-list" id="insp-logs"></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Performance HUD -->
+  <div class="perf-hud glass hidden" id="perf-hud" aria-label="WebGL performance metrics">
+    <div class="perf-row"><span>FPS</span><b id="perf-fps">—</b></div>
+    <div class="perf-row"><span>Frame</span><b id="perf-ms">—</b></div>
+    <div class="perf-row"><span>DPR</span><b id="perf-dpr">—</b></div>
+    <div class="perf-row"><span>Draw Calls</span><b id="perf-calls">—</b></div>
+    <div class="perf-row"><span>Triangles</span><b id="perf-tris">—</b></div>
+    <div class="perf-row"><span>Subsolar</span><b id="perf-sun">—</b></div>
+  </div>
+
+  <!-- Historical Replay Scrubber -->
+  <section class="replay-bar glass hidden" id="replay-bar" aria-label="Historical incident replay">
+    <button type="button" class="btn btn-ghost btn-xs" id="replay-play" aria-label="Play or pause replay">Play</button>
+    <button type="button" class="btn btn-ghost btn-xs" id="replay-speed">1×</button>
+    <div class="replay-track-wrap">
+      <div class="replay-markers" id="replay-markers" aria-hidden="true"></div>
+      <input type="range" id="replay-slider" min="0" max="100" value="100" aria-label="Replay timestamp slider" />
+    </div>
+    <span class="replay-time" id="replay-time">LIVE</span>
+    <button type="button" class="btn btn-primary btn-xs" id="replay-exit">Live</button>
+  </section>
+
+  <!-- Bottom Floating Controls Bar -->
+  <footer class="bottom-bar glass" aria-label="Globe controls">
+    <button type="button" class="ctrl-btn active" id="toggle-sun" aria-pressed="true" title="Toggle live UTC solar day/night terminator">
+      <span class="ctrl-dot"></span>
+      <span>UTC Sun</span>
+    </button>
+    <button type="button" class="ctrl-btn active" id="toggle-arcs" aria-pressed="true" title="Toggle animated great-circle traffic arcs">
+      <span class="ctrl-dot"></span>
+      <span>Arcs</span>
+    </button>
+    <button type="button" class="ctrl-btn active" id="toggle-rotate" aria-pressed="true" title="Toggle auto-rotation (Space)">
+      <span class="ctrl-dot"></span>
+      <span>Auto-Orbit</span>
+    </button>
+    <button type="button" class="ctrl-btn" id="toggle-replay" aria-pressed="false" title="Replay historical telemetry from SQLite">
+      <span class="ctrl-dot"></span>
+      <span>Replay</span>
+    </button>
+    <span class="ctrl-divider" aria-hidden="true"></span>
+    <button type="button" class="ctrl-btn" id="btn-reset" title="Reset camera view (R)">Reset</button>
+    <span class="ctrl-hint hide-md">Drag · Zoom · Click hub · C fault · O ops</span>
+  </footer>
+
+  <!-- Auth Modal -->
+  <div class="modal-backdrop hidden" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+    <div class="modal modal-sm glass">
+      <div class="panel-head">
+        <div>
+          <h2 id="auth-modal-title">Operator Access</h2>
+          <p class="panel-sub" id="auth-modal-sub">Sign in to acknowledge incidents, manage alert rules, or inject chaos faults.</p>
+        </div>
+        <button type="button" class="icon-close" id="auth-close" aria-label="Close sign in dialog">×</button>
+      </div>
+
+      <div class="demo-roles" id="demo-roles">
+        <div class="section-label">One-Click Demo Roles</div>
+        <div class="demo-role-grid">
+          <button type="button" class="demo-role-btn" data-demo-role="admin">
+            <strong>Admin</strong>
+            <span>Chaos · Rules · Keys</span>
+          </button>
+          <button type="button" class="demo-role-btn" data-demo-role="operator">
+            <strong>Operator</strong>
+            <span>Ack · Resolve · Notes</span>
+          </button>
+          <button type="button" class="demo-role-btn" data-demo-role="viewer">
+            <strong>Viewer</strong>
+            <span>Read-only Access</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="auth-session hidden" id="auth-session">
+        <div class="session-card">
+          <div>
+            <strong id="session-name">—</strong>
+            <div class="session-email" id="session-email">—</div>
+          </div>
+          <span class="role-badge" id="session-role">viewer</span>
+        </div>
+        <button type="button" class="btn btn-chaos full" id="btn-logout">Sign Out</button>
+      </div>
+
+      <form class="auth-form" id="auth-form">
+        <div class="segmented full-seg" role="tablist">
+          <button type="button" class="seg-btn active" data-auth-mode="login">Sign In</button>
+          <button type="button" class="seg-btn" data-auth-mode="register">Create Account</button>
+        </div>
+        <label class="field hidden" id="auth-name-field">
+          <span>Display name</span>
+          <input type="text" id="auth-name" placeholder="Alex Rivera" autocomplete="name" />
+        </label>
+        <label class="field">
+          <span>Email</span>
+          <input type="email" id="auth-email" placeholder="operator@orbitops.dev" required autocomplete="email" />
+        </label>
+        <label class="field">
+          <span>Password</span>
+          <input type="password" id="auth-password" placeholder="••••••" required autocomplete="current-password" />
+        </label>
+        <div class="form-error hidden" id="auth-error"></div>
+        <button type="submit" class="btn btn-primary full" id="auth-submit">Sign In</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Ops Console Modal (Alert Rules, Webhooks, API Keys, Audit Log) -->
+  <div class="modal-backdrop hidden" id="ops-modal" role="dialog" aria-modal="true" aria-labelledby="ops-modal-title">
+    <div class="modal glass">
+      <div class="panel-head">
+        <div>
+          <h2 id="ops-modal-title">Ops Console</h2>
+          <p class="panel-sub">Alert rules, webhook deliveries, ingestion API keys, and append-only audit trail.</p>
+        </div>
+        <button type="button" class="icon-close" id="ops-close" aria-label="Close Ops Console">×</button>
+      </div>
+
+      <div class="ops-tabs" role="tablist">
+        <button type="button" class="ops-tab active" data-ops-tab="rules">Alert Rules</button>
+        <button type="button" class="ops-tab" data-ops-tab="webhooks">Webhooks</button>
+        <button type="button" class="ops-tab" data-ops-tab="keys">API Keys</button>
+        <button type="button" class="ops-tab" data-ops-tab="audit">Audit Log</button>
+      </div>
+
+      <div class="ops-body" id="ops-body"></div>
+    </div>
+  </div>
+
+  <!-- Accessible Table Modal -->
+  <div class="modal-backdrop hidden" id="table-modal" role="dialog" aria-modal="true" aria-labelledby="table-modal-title">
+    <div class="modal glass">
+      <div class="panel-head">
+        <div>
+          <h2 id="table-modal-title">Global Region Telemetry</h2>
+          <p class="panel-sub">Keyboard-accessible view synchronized with the live 3D globe.</p>
+        </div>
+        <button type="button" class="icon-close" id="table-close" aria-label="Close table view (Esc)">×</button>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Region</th>
+              <th>Code</th>
+              <th>Coords</th>
+              <th>Status</th>
+              <th>p95 Latency</th>
+              <th>Throughput</th>
+              <th>Error Rate</th>
+              <th>CPU</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="table-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Toasts -->
+  <div class="toasts" id="toasts" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="./src/ui/app.js"></script>
+</body>
+</html>
