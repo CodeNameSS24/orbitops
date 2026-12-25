@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { createOrbitServer } from '../server/index.mjs';
 import { signWebhookPayload } from '../server/auth.mjs';
+import { REGIONS } from '../src/core/regions.js';
 
 async function startTestApp(opts = {}) {
   const webhookCalls = [];
@@ -238,7 +239,7 @@ test('SQLite time-bucketed series and historical replay endpoints work', async (
     const frame = await req(`/api/replay?ts=${midTs}`);
     assert.equal(frame.status, 200);
     assert.equal(frame.json.replay, true);
-    assert.equal(frame.json.regions.length, 12);
+    assert.equal(frame.json.regions.length, REGIONS.length);
   } finally {
     await app.close();
   }

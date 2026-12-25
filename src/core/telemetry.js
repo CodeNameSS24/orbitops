@@ -146,7 +146,7 @@ export class OrbitTelemetryEngine {
   _seedInitialIncident() {
     // Start with one live degraded anomaly so the command center immediately looks alive.
     this.injectChaos('fra-1', 'latency_spike', { auto: true, ttlTicks: 24 });
-    this._pushEvent('info', 'OrbitOps control plane synced across 12 global regions', null);
+    this._pushEvent('info', `OrbitOps control plane synced across ${REGIONS.length} global regions`, null);
   }
 
   _createLog(level, service, message, ts = this.nowFn()) {
