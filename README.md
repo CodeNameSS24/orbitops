@@ -2,13 +2,32 @@
 
 Real-time 3D global incident command center combining a custom-shader Three.js Earth with a zero-dependency Node.js + SQLite backend, Server-Sent Events (SSE) streaming, API-key ingestion, threshold alerting, RBAC auth, and historical outage replay.
 
+**Live Demo:** https://orbitops-6xip.onrender.com/ *(Hosted on Render free tier — first visit may take ~30–50s to wake.)*
+
+## Screenshots
+
+![OrbitOps Live Overview](docs/screenshots/01-overview.png)
+*Live global overview streaming telemetry over SSE across 20 regions, showing the real-time UTC day/night terminator, animated great-circle backbone arcs, and global KPI strip.*
+
+![Incident Drill-Down and Failover](docs/screenshots/02-incident-drilldown.png)
+*Critical outage injected on Frankfurt (`eu-central-1`) as Admin: pulsing failover beacon, rerouted coral arcs, spiked p95 latency sparkline, workflow stage selector, live operator comment, and WebGL Perf HUD.*
+
+![Historical Outage Replay](docs/screenshots/03-replay.png)
+*Replay mode scrubbing through SQLite time-series history (`Play / 1× / 4×`), reconstructing past outages, degraded peers, and smooth historical sparkline curves.*
+
+![Ops Console Alert Rules](docs/screenshots/04-ops-console.png)
+*Ops Console for managing consecutive-breach alert rules, optional HMAC-SHA256 webhook targets, webhook delivery logs, ingestion API keys, and the append-only audit trail.*
+
+![Guide and Glossary Modal](docs/screenshots/05-guide.png)
+*Built-in Guide & Glossary (`?`) explaining metrics, globe layers, stream modes, RBAC roles, Ops Console tools, and keyboard shortcuts.*
+
 ## Features
 
 - **Interactive 3D Globe:** Custom GLSL day/night city lights, terrain relief, ocean glint/flow, cloud shells, atmosphere halo, live UTC solar terminator, animated great-circle failover arcs, hover tooltips, click-to-fly camera transitions, and adaptive DPR.
 - **Persistence & Replay:** Built-in `node:sqlite` (WAL) storing metrics, incidents, comments, alert rules, webhook deliveries, sessions, API keys, and audit logs. Supports `15m / 1h / 24h / 7d` time-bucketed queries and a timeline replay scrubber.
 - **Ingestion & Alerting:** Rate-limited `POST /api/ingest` (`X-API-Key`), standalone HTTP/edge probe worker (`worker/probe.mjs`), consecutive-breach alert rules with cooldown deduplication, and HMAC-SHA256 signed webhooks with retry backoff.
 - **Auth & Workflow:** `scrypt`-hashed passwords, `HttpOnly` sessions, RBAC (`viewer < operator < admin`), append-only audit trail, incident workflow stages, and live SSE-synced operator comments.
-- **Ops & Accessibility:** `/healthz`, `/readyz`, Prometheus `/metrics`, Docker Compose setup, GitHub Actions CI, keyboard shortcuts, and an accessible Table View fallback.
+- **Ops & Accessibility:** `/healthz`, `/readyz`, Prometheus `/metrics`, Docker Compose setup, GitHub Actions CI, `?` Guide & Glossary modal, keyboard shortcuts, and an accessible Table View fallback.
 
 ## Quick Start
 
@@ -46,6 +65,7 @@ Starts `orbitops-api` (with persistent SQLite volume) and `orbitops-probe`.
 ```text
 index.html                  # App shell + Three.js importmap
 styles.css                  # Glassmorphism UI styles
+docs/screenshots/           # Full-frame live deployment screenshots
 Dockerfile / docker-compose.yml
 .github/workflows/ci.yml    # Tests + Docker build check
 server/
@@ -56,7 +76,7 @@ server/
   ratelimit.mjs             # Sliding-window rate limiter
 worker/probe.mjs            # Standalone telemetry probe worker
 src/
-  core/                     # Shared geo math, regions, telemetry engine
+  core/                     # Shared geo math, 20 regions, telemetry engine
   scene/globe.js            # Three.js shaders, arcs, raycasting
   ui/app.js                 # UI controller (SSE + local fallback)
 tests/
