@@ -47,8 +47,9 @@ function sendJson(res, status, data, extraHeaders = {}) {
   res.end(body);
 }
 
-function sendSse(res, event, data) {
-  res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+function sendSse(res, event, data, id = null) {
+  const idLine = id !== null && id !== undefined ? `id: ${id}\n` : '';
+  res.write(`${idLine}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 
 function readJsonBody(req, limitBytes = 128 * 1024) {
@@ -164,14 +165,21 @@ export function createOrbitServer(options = {}) {
   const startedAt = Date.now();
   let samplePersistTick = 0;
 
-  function broadcast(event, data) {
+  function broadcast(event, data, id = null) {
     for (const res of clients) {
       try {
-        sendSse(res, event, data);
+        sendSse(res, event, data, id);
       } catch {
         clients.delete(res);
       }
     }
+  }
+
+  function persistAndBroadcastEvent(evt) {
+    if (!evt) return null;
+    const saved = db.appendEvent(evt);
+    broadcast('event', saved, saved.seq);
+    return saved;
   }
 
   function getAuthUser(req) {
@@ -204,7 +212,6 @@ export function createOrbitServer(options = {}) {
       incRes.incident.title = `${hit.rule.name} (${hit.value})`;
       incRes.incident.summary = `Alert rule triggered: ${hit.rule.metric} ${hit.rule.operator} ${hit.rule.threshold} on ${hit.region.code}.`;
       db.upsertIncident(incRes.incident);
-      db.appendEvent(incRes.event);
       db.appendAudit({
         actorEmail: 'alert-engine',
         actorRole: 'admin',
@@ -213,7 +220,7 @@ export function createOrbitServer(options = {}) {
         targetId: incRes.incident.id,
         details: { ruleId: hit.rule.id, ruleName: hit.rule.name, regionId: hit.region.id, value: hit.value },
       });
-      broadcast('event', incRes.event);
+      persistAndBroadcastEvent(incRes.event);
       if (hit.rule.webhookUrl) {
         alerts.dispatchWebhook({ rule: hit.rule, incident: incRes.incident, eventType: 'incident.opened' }).catch(() => {});
       }
@@ -461,8 +468,22 @@ export function createOrbitServer(options = {}) {
         Connection: 'keep-alive',
         'X-Accel-Buffering': 'no',
       });
-      res.write(': orbitops stream connected\n\n');
-      sendSse(res, 'snapshot', engine.getSnapshot());
+      res.write('retry: 3000\n\n');
+      const lastEventRaw = req.headers['last-event-id'] ?? url.searchParams.get('lastEventId');
+      const lastSeq = lastEventRaw !== null && lastEventRaw !== '' && /^\d+$/.test(String(lastEventRaw).trim())
+        ? Number(String(lastEventRaw).trim())
+        : null;
+      const latestSeq = db.getLatestEventSeq();
+      sendSse(res, 'snapshot', engine.getSnapshot(), latestSeq);
+      if (lastSeq !== null && lastSeq < latestSeq) {
+        const { events: missed, truncated } = db.getEventsAfter(lastSeq, 100);
+        if (truncated) {
+          sendSse(res, 'replay_gap', { lastSeq, latestSeq, replayed: missed.length });
+        }
+        for (const evt of missed) {
+          sendSse(res, 'event', { ...evt, replayed: true }, evt.seq);
+        }
+      }
       clients.add(res);
       req.on('close', () => clients.delete(res));
       return;
@@ -543,7 +564,6 @@ export function createOrbitServer(options = {}) {
           : CHAOS_TYPES[Math.floor(Math.random() * CHAOS_TYPES.length)];
         const result = engine.injectChaos(regionId, type, { ttlTicks: 40, createdBy: user.email });
         db.upsertIncident(result.incident);
-        db.appendEvent(result.event);
         db.insertMetricSamples([{
           regionId: result.region.id,
           ts: result.region.updatedAt,
@@ -566,7 +586,7 @@ export function createOrbitServer(options = {}) {
         });
         const snapshot = engine.getSnapshot();
         broadcast('snapshot', snapshot);
-        broadcast('event', result.event);
+        persistAndBroadcastEvent(result.event);
         sendJson(res, 201, { ...result, snapshot });
       } catch (err) {
         sendJson(res, 400, { error: err.message });
@@ -584,7 +604,6 @@ export function createOrbitServer(options = {}) {
         return;
       }
       db.upsertIncident(result.incident);
-      if (result.event) db.appendEvent(result.event);
       db.appendAudit({
         actorId: user.id,
         actorEmail: user.email,
@@ -595,7 +614,7 @@ export function createOrbitServer(options = {}) {
       });
       const snapshot = engine.getSnapshot();
       broadcast('snapshot', snapshot);
-      if (result.event) broadcast('event', result.event);
+      persistAndBroadcastEvent(result.event);
       sendJson(res, 200, { ...result, snapshot });
       return;
     }
@@ -610,7 +629,6 @@ export function createOrbitServer(options = {}) {
         return;
       }
       db.upsertIncident(result.incident);
-      if (result.event) db.appendEvent(result.event);
       db.appendAudit({
         actorId: user.id,
         actorEmail: user.email,
@@ -621,7 +639,7 @@ export function createOrbitServer(options = {}) {
       });
       const snapshot = engine.getSnapshot();
       broadcast('snapshot', snapshot);
-      if (result.event) broadcast('event', result.event);
+      persistAndBroadcastEvent(result.event);
       sendJson(res, 200, { ...result, snapshot });
       return;
     }
@@ -638,7 +656,6 @@ export function createOrbitServer(options = {}) {
           return;
         }
         db.upsertIncident(result.incident);
-        if (result.event) db.appendEvent(result.event);
         db.appendAudit({
           actorId: user.id,
           actorEmail: user.email,
@@ -650,7 +667,7 @@ export function createOrbitServer(options = {}) {
         });
         const snapshot = engine.getSnapshot();
         broadcast('snapshot', snapshot);
-        if (result.event) broadcast('event', result.event);
+        persistAndBroadcastEvent(result.event);
         sendJson(res, 200, { ...result, snapshot });
       } catch (err) {
         sendJson(res, 400, { error: err.message });
@@ -880,15 +897,16 @@ export function createOrbitServer(options = {}) {
         );
         if (samplePersistTick % 90 === 0) db.pruneOldMetrics();
       }
+      const savedEventsForTick = [];
       for (const evt of events) {
-        db.appendEvent(evt);
+        savedEventsForTick.push(db.appendEvent(evt));
         const inc = snapshot.incidents.find((i) => evt.message.startsWith(i.id));
         if (inc) db.upsertIncident(inc);
       }
       await triggerAlertEvaluations(snapshot.regions);
       if (clients.size > 0) {
         broadcast('snapshot', engine.getSnapshot());
-        for (const evt of events) broadcast('event', evt);
+        for (const evt of savedEventsForTick) broadcast('event', evt, evt.seq);
       }
     }, tickMs);
 

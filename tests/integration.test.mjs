@@ -244,3 +244,88 @@ test('SQLite time-bucketed series and historical replay endpoints work', async (
     await app.close();
   }
 });
+
+test('SSE replays missed events via Last-Event-ID and signals replay_gap on large gaps', async () => {
+  const { app, base, req } = await startTestApp();
+
+  async function readSseFrames(headers = {}, maxFrames = 5, timeoutMs = 400) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const frames = [];
+    let raw = '';
+    try {
+      const res = await fetch(`${base}/api/stream`, { headers, signal: controller.signal });
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      while (frames.length < maxFrames) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        raw += decoder.decode(value, { stream: true });
+        let idx;
+        while ((idx = raw.indexOf('\n\n')) !== -1) {
+          const block = raw.slice(0, idx);
+          raw = raw.slice(idx + 2);
+          const frame = { id: null, event: 'message', data: null, retry: null };
+          for (const line of block.split('\n')) {
+            if (line.startsWith('id: ')) frame.id = Number(line.slice(4));
+            else if (line.startsWith('event: ')) frame.event = line.slice(7);
+            else if (line.startsWith('data: ')) frame.data = JSON.parse(line.slice(6));
+            else if (line.startsWith('retry: ')) frame.retry = Number(line.slice(7));
+          }
+          if (frame.event !== 'message' || frame.retry !== null || frame.data !== null) {
+            frames.push(frame);
+          }
+        }
+      }
+    } catch {
+    } finally {
+      clearTimeout(timer);
+      controller.abort();
+    }
+    return frames;
+  }
+
+  try {
+    const initial = await readSseFrames({}, 2, 200);
+    const snapFrame = initial.find((f) => f.event === 'snapshot');
+    assert.ok(snapFrame, 'expected initial snapshot frame');
+    assert.ok(Number.isInteger(snapFrame.id) && snapFrame.id > 0, 'snapshot should carry monotonic id');
+    const lastId = snapFrame.id;
+
+    const admin = await req('/api/auth/demo-login', { method: 'POST', body: { role: 'admin' } });
+    const chaos = await req('/api/chaos', {
+      method: 'POST',
+      cookie: admin.cookie,
+      body: { regionId: 'fra-1', type: 'outage' },
+    });
+    assert.equal(chaos.status, 201);
+    const incId = chaos.json.incident.id;
+    assert.equal((await req(`/api/incidents/${incId}/resolve`, { method: 'POST', cookie: admin.cookie })).status, 200);
+
+    const reconnected = await readSseFrames({ 'Last-Event-ID': String(lastId) }, 4, 250);
+    const replayedEvents = reconnected.filter((f) => f.event === 'event');
+    assert.equal(replayedEvents.length, 2, `expected 2 replayed events, got ${replayedEvents.length}`);
+    assert.equal(replayedEvents[0].data.replayed, true);
+    assert.equal(replayedEvents[1].data.replayed, true);
+    assert.ok(replayedEvents[0].id > lastId && replayedEvents[1].id > replayedEvents[0].id);
+    assert.match(replayedEvents[0].data.message, new RegExp(incId));
+    assert.match(replayedEvents[1].data.message, /resolved/);
+
+    for (let i = 0; i < 105; i++) {
+      app.db.appendEvent({
+        id: `gap-evt-${i}`,
+        ts: Date.now() + i,
+        level: 'info',
+        regionId: null,
+        regionCode: 'global',
+        message: `Gap filler ${i}`,
+      });
+    }
+    const gapFrames = await readSseFrames({ 'Last-Event-ID': String(lastId) }, 105, 450);
+    assert.ok(gapFrames.some((f) => f.event === 'replay_gap'), 'expected replay_gap when >100 events missed');
+    const cappedEvents = gapFrames.filter((f) => f.event === 'event');
+    assert.equal(cappedEvents.length, 100);
+  } finally {
+    await app.close();
+  }
+});

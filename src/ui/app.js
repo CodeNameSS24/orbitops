@@ -811,23 +811,53 @@ function connectStream() {
     }
   }, 2200);
 
+  let replayedCount = 0;
+  let replayFlushTimer = null;
+  let hasConnectedOnce = false;
+
   sseSource.onopen = () => {
+    const isReconnect = hasConnectedOnce;
     opened = true;
+    hasConnectedOnce = true;
     clearTimeout(timeout);
     setConnectionMode('sse');
     hydrateAuth();
+    if (isReconnect && state.commentsIncidentId) {
+      loadComments(state.commentsIncidentId);
+    }
   };
   sseSource.addEventListener('snapshot', (e) => {
     opened = true;
     clearTimeout(timeout);
     setConnectionMode('sse');
-    try { applySnapshot(JSON.parse(e.data)); } catch { /* ignore */ }
+    try { applySnapshot(JSON.parse(e.data)); } catch {}
+  });
+  sseSource.addEventListener('replay_gap', (e) => {
+    try {
+      const info = JSON.parse(e.data);
+      pushToast(`Reconnected — synced latest state (${info.replayed} events replayed).`, 'info');
+    } catch {}
   });
   sseSource.addEventListener('event', (e) => {
     try {
       const evt = JSON.parse(e.data);
-      if (evt && (evt.level === 'error' || evt.level === 'warn' || evt.level === 'ok')) pushToast(evt.message, evt.level);
-    } catch { /* ignore */ }
+      if (!evt) return;
+      if (evt.replayed) {
+        replayedCount++;
+        if (!replayFlushTimer) {
+          replayFlushTimer = setTimeout(() => {
+            if (replayedCount === 1) pushToast(evt.message, evt.level);
+            else pushToast(`Synced ${replayedCount} missed events.`, 'info');
+            replayedCount = 0;
+            replayFlushTimer = null;
+          }, 150);
+        }
+        return;
+      }
+      if (evt.level === 'error' || evt.level === 'warn' || evt.level === 'ok') {
+        pushToast(evt.message, evt.level);
+      }
+    } catch {}
   });
   sseSource.addEventListener('comment', (e) => {
     try {
@@ -836,7 +866,7 @@ function connectStream() {
         state.comments.push(cmt);
         renderComments();
       }
-    } catch { /* ignore */ }
+    } catch {}
   });
   sseSource.onerror = () => {
     if (!opened) {
@@ -847,7 +877,6 @@ function connectStream() {
   };
 }
 
-// Mutations
 async function injectChaos(regionId, type) {
   if (state.replayActive) {
     pushToast('Exit replay mode to modify live incidents.', 'warn');

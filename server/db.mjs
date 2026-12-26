@@ -150,14 +150,36 @@ export class OrbitDatabase {
       CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_logs(ts DESC);
 
       CREATE TABLE IF NOT EXISTS events (
-        id TEXT PRIMARY KEY,
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        id TEXT NOT NULL,
         ts INTEGER NOT NULL,
         level TEXT NOT NULL,
         region_id TEXT,
         region_code TEXT NOT NULL,
         message TEXT NOT NULL
       );
+      CREATE INDEX IF NOT EXISTS idx_events_id ON events(id);
     `);
+
+    const cols = this.db.prepare('PRAGMA table_info(events)').all();
+    if (!cols.some((c) => c.name === 'seq')) {
+      this.db.exec(`
+        ALTER TABLE events RENAME TO events_legacy;
+        CREATE TABLE events (
+          seq INTEGER PRIMARY KEY AUTOINCREMENT,
+          id TEXT NOT NULL,
+          ts INTEGER NOT NULL,
+          level TEXT NOT NULL,
+          region_id TEXT,
+          region_code TEXT NOT NULL,
+          message TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_events_id ON events(id);
+        INSERT INTO events (id, ts, level, region_id, region_code, message)
+        SELECT id, ts, level, region_id, region_code, message FROM events_legacy ORDER BY rowid ASC;
+        DROP TABLE events_legacy;
+      `);
+    }
   }
 
   _seedDefaults() {
@@ -724,17 +746,48 @@ export class OrbitDatabase {
   }
 
   appendEvent(evt) {
-    this.db.prepare(`
-      INSERT OR REPLACE INTO events (id, ts, level, region_id, region_code, message)
+    const res = this.db.prepare(`
+      INSERT INTO events (id, ts, level, region_id, region_code, message)
       VALUES (?, ?, ?, ?, ?, ?)
     `).run(evt.id, evt.ts, evt.level, evt.regionId || null, evt.regionCode || 'global', evt.message);
+    return { ...evt, seq: Number(res.lastInsertRowid) };
+  }
+
+  getLatestEventSeq() {
+    const row = this.db.prepare('SELECT COALESCE(MAX(seq), 0) AS maxSeq FROM events').get();
+    return Number(row?.maxSeq || 0);
+  }
+
+  getEventsAfter(lastSeq, limit = 100) {
+    const rows = this.db.prepare(`
+      SELECT seq, id, ts, level, region_id, region_code, message
+      FROM events
+      WHERE seq > ?
+      ORDER BY seq ASC
+      LIMIT ?
+    `).all(Number(lastSeq), limit + 1);
+    const truncated = rows.length > limit;
+    const slice = truncated ? rows.slice(rows.length - limit) : rows;
+    return {
+      truncated,
+      events: slice.map((r) => ({
+        seq: Number(r.seq),
+        id: r.id,
+        ts: r.ts,
+        level: r.level,
+        regionId: r.region_id,
+        regionCode: r.region_code,
+        message: r.message,
+      })),
+    };
   }
 
   getRecentEvents(limit = 30, beforeTs = null) {
     const rows = beforeTs
-      ? this.db.prepare('SELECT * FROM events WHERE ts <= ? ORDER BY ts DESC LIMIT ?').all(beforeTs, limit)
-      : this.db.prepare('SELECT * FROM events ORDER BY ts DESC LIMIT ?').all(limit);
+      ? this.db.prepare('SELECT seq, id, ts, level, region_id, region_code, message FROM events WHERE ts <= ? ORDER BY seq DESC LIMIT ?').all(beforeTs, limit)
+      : this.db.prepare('SELECT seq, id, ts, level, region_id, region_code, message FROM events ORDER BY seq DESC LIMIT ?').all(limit);
     return rows.map((r) => ({
+      seq: Number(r.seq),
       id: r.id,
       ts: r.ts,
       level: r.level,
